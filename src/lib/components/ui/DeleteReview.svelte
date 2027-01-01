@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import { enhance } from '$app/forms';
-	import { goto } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { TriangleAlert } from 'lucide-svelte';
 	import { toastStore } from '$stores/toast.svelte';
 
@@ -81,6 +81,8 @@
 				} else if (result.type === 'failure') {
 					toastStore.error(result.data?.error ?? 'Could not delete. Please try again.');
 					await update({ reset: false });
+					// The data has changed since the page loaded, so show what is true now.
+					await invalidateAll();
 				} else {
 					toastStore.error('Something went wrong. Refresh the page to check before trying again.');
 				}
