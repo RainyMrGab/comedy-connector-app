@@ -5,12 +5,13 @@ import { entityTags, personalProfiles, tags, teamCoaches, teams, users } from '$
 import { emailService, type EmailOptions } from '$lib/services/email';
 import { addMember, createTeam, createUser } from '../../tests/fixtures';
 import { deleteAccount, deleteTeam, emailWarning } from './deletions';
-import { downloadUpload } from './uploads';
+import { downloadUpload, removeUnusedUploads } from './uploads';
 
 vi.mock('$server/supabase', () => ({ deleteAuthUser: vi.fn() }));
 vi.mock('$server/uploads', () => ({
 	getUploadPath: (url: string | null) => (url?.startsWith('https://uploads/') ? url.slice(16) : null),
-	downloadUpload: vi.fn(async () => Buffer.from('image'))
+	downloadUpload: vi.fn(async () => Buffer.from('image')),
+	removeUnusedUploads: vi.fn()
 }));
 
 const send = vi.mocked(emailService.send);
@@ -21,6 +22,8 @@ const listed = (text: string, heading: string) =>
 	text.split(`\n\n${heading}:\n`)[1].split('\n\n')[0].split('\n').sort();
 
 beforeEach(async () => {
+	vi.mocked(downloadUpload).mockClear();
+	vi.mocked(removeUnusedUploads).mockClear();
 	send.mockReset().mockResolvedValue({ success: true });
 	await db.delete(entityTags);
 	await db.delete(tags);
@@ -100,6 +103,10 @@ describe('copy of a deleted team', () => {
 		expect(html).toContain('Yes &amp; &lt;Co&gt;');
 		expect(html).not.toContain('<Co>');
 		expect(attachments).toEqual([{ filename: 'team-photo.png', content: Buffer.from('image') }]);
+		// The photo has to be read before its file is removed.
+		expect(vi.mocked(downloadUpload).mock.invocationCallOrder[0]).toBeLessThan(
+			vi.mocked(removeUnusedUploads).mock.invocationCallOrder[0]
+		);
 	});
 
 	it('links a photo hosted elsewhere, and still sends if an uploaded one is missing', async () => {

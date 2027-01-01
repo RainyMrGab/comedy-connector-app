@@ -19,6 +19,7 @@ import { addMember, createTeam, createUser } from '../../tests/fixtures';
 import { deleteAccount, getAccountDeletionSummary } from './deletions';
 
 vi.mock('$server/supabase', () => ({ deleteAuthUser: vi.fn() }));
+vi.mock('$server/uploads', () => ({ getUploadPath: () => null, removeUnusedUploads: vi.fn() }));
 
 beforeEach(async () => {
 	vi.mocked(deleteAuthUser).mockReset();

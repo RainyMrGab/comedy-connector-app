@@ -30,6 +30,8 @@ import {
 	type OwnershipChange
 } from '$server/deletion-emails';
 import { deleteAuthUser } from '$server/supabase';
+import { removeUnusedUploads } from '$server/uploads';
+import { normalizeHighlights } from '$utils/highlights';
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -86,7 +88,7 @@ export interface DeletionResult {
  * Delete a team. Only its owner may do this. The remaining members are emailed a copy of its page.
  */
 export async function deleteTeam(teamId: string, userId: string): Promise<DeletionResult> {
-	const deleted = await db.transaction(async (tx) => {
+	const { copy, photoUrl } = await db.transaction(async (tx) => {
 		const [team] = await tx.select().from(teams).where(eq(teams.id, teamId)).for('update');
 		if (!team) throw new DeletionError(404, 'This team no longer exists.');
 		if (team.createdByUserId !== userId) {
@@ -94,9 +96,13 @@ export async function deleteTeam(teamId: string, userId: string): Promise<Deleti
 		}
 		const copy = await captureTeam(tx, team, userId);
 		await removeTeams(tx, [team.id]);
-		return copy;
+		return { copy, photoUrl: team.photoUrl };
 	});
-	return { emailFailures: await sendDeletionEmails([deleted]) };
+
+	// The emails attach the photo, so they go first.
+	const emailFailures = await sendDeletionEmails([copy]);
+	await removeUnusedUploads(userId, [photoUrl]);
+	return { emailFailures };
 }
 
 export type RoleProfile = 'performer' | 'coach';
@@ -120,14 +126,22 @@ export async function getRoleProfileDeletionSummary(role: RoleProfile, userId: s
 
 /** Delete a user's performer or coach profile. Their basic profile and team roles stay. */
 export async function deleteRoleProfile(role: RoleProfile, userId: string): Promise<void> {
-	await db.transaction(async (tx) => {
+	const imageUrls = await db.transaction(async (tx) => {
 		const roleProfile = await findRoleProfile(tx, role, userId);
 		if (!roleProfile) throw new DeletionError(404, `You don't have a ${role} profile to delete.`);
 
 		await removeTagsAndReactions(tx, [roleProfile.id]);
-		const table = role === 'performer' ? performerProfiles : coachProfiles;
-		await tx.delete(table).where(eq(table.id, roleProfile.id));
+		if (role === 'coach') {
+			await tx.delete(coachProfiles).where(eq(coachProfiles.id, roleProfile.id));
+			return [];
+		}
+		const [deleted] = await tx
+			.delete(performerProfiles)
+			.where(eq(performerProfiles.id, roleProfile.id))
+			.returning({ highlights: performerProfiles.videoHighlights });
+		return normalizeHighlights(deleted.highlights).map((highlight) => highlight.url);
 	});
+	await removeUnusedUploads(userId, imageUrls);
 }
 
 async function findRoleProfile(conn: Tx | typeof db, role: RoleProfile, userId: string) {
@@ -248,7 +262,10 @@ export async function deleteAccount(userId: string, choices: TeamChoices): Promi
 		await deleteAuthUser(user.identityId);
 		return settled;
 	});
-	return { emailFailures: await sendDeletionEmails(deletedTeams, ownershipChanges) };
+	// The emails attach team photos, so they go first.
+	const emailFailures = await sendDeletionEmails(deletedTeams, ownershipChanges);
+	await removeUnusedUploads(userId, 'all');
+	return { emailFailures };
 }
 
 async function settleOwnedTeams(

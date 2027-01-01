@@ -5,6 +5,7 @@ import { addMember, createTeam, createUser } from '../../../tests/fixtures';
 import { actions, load } from './+page.server';
 
 vi.mock('$server/supabase', () => ({ deleteAuthUser: vi.fn() }));
+vi.mock('$server/uploads', () => ({ getUploadPath: () => null, removeUnusedUploads: vi.fn() }));
 
 const signOut = vi.fn();
 let owner: User;
