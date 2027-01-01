@@ -10,8 +10,11 @@
 import { fail } from '@sveltejs/kit';
 import { db } from '$server/db';
 import {
+	coachProfiles,
 	contactMessages,
 	entityTags,
+	performerProfiles,
+	personalProfiles,
 	reactions,
 	teamCoaches,
 	teamMembers,
@@ -71,6 +74,47 @@ export async function deleteTeam(teamId: string, userId: string): Promise<void> 
 		}
 		await removeTeams(tx, [team.id]);
 	});
+}
+
+export type RoleProfile = 'performer' | 'coach';
+
+/** What deleting a performer or coach profile removes, or null if the user does not have one. */
+export async function getRoleProfileDeletionSummary(role: RoleProfile, userId: string) {
+	const roleProfile = await findRoleProfile(db, role, userId);
+	if (!roleProfile) return null;
+
+	const roster = role === 'performer' ? teamMembers : teamCoaches;
+	const [tagCount, reactionCount, teamCount] = await Promise.all([
+		db.$count(entityTags, eq(entityTags.entityId, roleProfile.id)),
+		db.$count(reactions, eq(reactions.entityId, roleProfile.id)),
+		db.$count(
+			roster,
+			and(eq(roster.profileId, roleProfile.profileId), eq(roster.approvalStatus, 'approved'))
+		)
+	]);
+	return { tags: tagCount, reactions: reactionCount, teams: teamCount };
+}
+
+/** Delete a user's performer or coach profile. Their basic profile and team roles stay. */
+export async function deleteRoleProfile(role: RoleProfile, userId: string): Promise<void> {
+	await db.transaction(async (tx) => {
+		const roleProfile = await findRoleProfile(tx, role, userId);
+		if (!roleProfile) throw new DeletionError(404, `You don't have a ${role} profile to delete.`);
+
+		await removeTagsAndReactions(tx, [roleProfile.id]);
+		const table = role === 'performer' ? performerProfiles : coachProfiles;
+		await tx.delete(table).where(eq(table.id, roleProfile.id));
+	});
+}
+
+async function findRoleProfile(conn: Tx | typeof db, role: RoleProfile, userId: string) {
+	const table = role === 'performer' ? performerProfiles : coachProfiles;
+	const [row] = await conn
+		.select({ id: table.id, profileId: table.profileId })
+		.from(table)
+		.innerJoin(personalProfiles, eq(table.profileId, personalProfiles.id))
+		.where(eq(personalProfiles.userId, userId));
+	return row ?? null;
 }
 
 /** Remove teams and everything that refers to them. Roster entries go by cascade. */

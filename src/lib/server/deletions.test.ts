@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '$server/db';
 import {
+	coachProfiles,
 	contactMessages,
 	entityTags,
+	performerProfiles,
 	personalProfiles,
 	reactions,
 	tags,
@@ -13,7 +15,12 @@ import {
 	users
 } from '$server/db/schema';
 import { addMember, createTeam, createUser } from '../../tests/fixtures';
-import { deleteTeam, getTeamDeletionSummary } from './deletions';
+import {
+	deleteRoleProfile,
+	deleteTeam,
+	getRoleProfileDeletionSummary,
+	getTeamDeletionSummary
+} from './deletions';
 
 beforeEach(async () => {
 	await db.delete(contactMessages);
@@ -109,5 +116,57 @@ describe('deleting a team', () => {
 		const { owner, team } = await setup();
 		await deleteTeam(team.id, owner.user.id);
 		await expect(deleteTeam(team.id, owner.user.id)).rejects.toMatchObject({ status: 404 });
+	});
+});
+
+describe.each(['performer', 'coach'] as const)('deleting a %s profile', (role) => {
+	const table = role === 'performer' ? performerProfiles : coachProfiles;
+	const otherTable = role === 'performer' ? coachProfiles : performerProfiles;
+
+	async function setup() {
+		const person = await createUser('person');
+		const bystander = await createUser('bystander');
+		const team = await createTeam('the-team');
+		const [tag] = await db.insert(tags).values({ name: 'harold', domain: role, status: 'approved' }).returning();
+
+		for (const { profile } of [person, bystander]) {
+			const profileId = profile!.id;
+			const [row] = await db.insert(table).values({ profileId }).returning();
+			await db.insert(otherTable).values({ profileId });
+			await db.insert(entityTags).values({ tagId: tag.id, entityId: row.id, domain: role });
+			await db
+				.insert(reactions)
+				.values({ entityId: row.id, entityType: role, reactionType: 'love', userId: bystander.user.id });
+			await addMember(team.id, { profileId });
+			await db.insert(teamCoaches).values({ teamId: team.id, profileId, approvalStatus: 'approved' });
+		}
+		return { person, bystander };
+	}
+
+	it('summarizes what will be removed', async () => {
+		const { person } = await setup();
+		expect(await getRoleProfileDeletionSummary(role, person.user.id)).toEqual({ tags: 1, reactions: 1, teams: 1 });
+	});
+
+	it('removes only that profile, its tags and its reactions', async () => {
+		const { person, bystander } = await setup();
+
+		await deleteRoleProfile(role, person.user.id);
+
+		const left = await db.select().from(table);
+		expect(left.map((r) => r.profileId)).toEqual([bystander.profile!.id]);
+		expect((await db.select().from(entityTags)).map((r) => r.entityId)).toEqual([left[0].id]);
+		expect((await db.select().from(reactions)).map((r) => r.entityId)).toEqual([left[0].id]);
+
+		expect(await db.select().from(otherTable)).toHaveLength(2);
+		expect(await db.select().from(personalProfiles)).toHaveLength(2);
+		expect(await db.select().from(teamMembers).where(eq(teamMembers.profileId, person.profile!.id))).toHaveLength(1);
+		expect(await db.select().from(teamCoaches).where(eq(teamCoaches.profileId, person.profile!.id))).toHaveLength(1);
+	});
+
+	it('reports when there is no such profile', async () => {
+		const { user } = await createUser('newcomer', { profile: false });
+		expect(await getRoleProfileDeletionSummary(role, user.id)).toBeNull();
+		await expect(deleteRoleProfile(role, user.id)).rejects.toMatchObject({ status: 404 });
 	});
 });

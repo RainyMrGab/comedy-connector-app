@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import type { PageData, ActionData } from './$types';
+	import DangerZone from '$components/ui/DangerZone.svelte';
 	import TagEditor from '$components/ui/TagEditor.svelte';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -16,11 +17,6 @@
 <div class="form-page">
 	<div class="page-top">
 		<h1 class="page-title">{coach ? 'EDIT COACH PROFILE' : 'ENABLE COACH PROFILE'}</h1>
-		{#if coach}
-			<form method="POST" action="?/remove" use:enhance>
-				<button type="submit" class="btn-outline remove-btn">REMOVE COACH PROFILE</button>
-			</form>
-		{/if}
 	</div>
 
 	{#if form?.error}
@@ -84,13 +80,20 @@
 			<a href="/profile" class="btn-outline">CANCEL</a>
 		</div>
 	</form>
+
+	{#if coach}
+		<DangerZone
+			description="Permanently delete your coach profile. Your account and basic profile are kept."
+			href="/profile/coach/delete"
+			label="DELETE COACH PROFILE"
+		/>
+	{/if}
 </div>
 
 <style>
 	.form-page { max-width: 640px; margin: 0 auto; padding: 48px 32px; }
 	.page-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 32px; flex-wrap: wrap; }
 	.page-title { font-family: var(--font-heading); font-size: 32px; color: var(--zine-primary); transform: rotate(-1deg); display: inline-block; margin: 0; }
-	.remove-btn { color: var(--zine-accent); border-color: var(--zine-accent); font-size: 11px; }
 	.zine-form { display: flex; flex-direction: column; gap: 24px; }
 	.checks { display: flex; flex-direction: column; gap: 12px; }
 	.form-actions { display: flex; gap: 12px; padding-top: 8px; }
