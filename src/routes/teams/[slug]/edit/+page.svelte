@@ -155,7 +155,7 @@
 			{#each members as member}
 				<div class="roster-row">
 					<div class="roster-info">
-						<span class="roster-name">{member.name ?? member.memberName ?? 'Unknown'}</span>
+						<span class="roster-name">{member.name ?? 'Unknown'}</span>
 						{#if member.approvalStatus === 'pending'}
 							<span class="status-tag">PENDING</span>
 						{:else if !member.isCurrent}
@@ -223,7 +223,7 @@
 			{#each coaches as coach}
 				<div class="roster-row">
 					<div class="roster-info">
-						<span class="roster-name">{coach.name ?? coach.coachName ?? 'Unknown'}</span>
+						<span class="roster-name">{coach.name ?? 'Unknown'}</span>
 						{#if coach.approvalStatus === 'pending'}
 							<span class="status-tag">PENDING</span>
 						{:else if !coach.isCurrent}

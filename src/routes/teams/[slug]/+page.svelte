@@ -174,9 +174,8 @@
 			<h2 class="section-label">MEMBERS ({currentMembers.length})</h2>
 			<div class="member-grid">
 				{#each currentMembers as member}
-					{@const isLinked = !!(member.profileId && member.slug)}
-					{#if isLinked}
-						<a href="/performers/{member.slug}" class="member-card">
+					{#if member.profileUrl}
+						<a href={member.profileUrl} class="member-card">
 							{#if member.photoUrl}
 								<img src={member.photoUrl} alt={member.name} class="member-avatar" loading="lazy" />
 							{:else}
@@ -199,7 +198,7 @@
 								<Users size={14} />
 							</div>
 							<div>
-								<p class="member-name">{member.memberName ?? 'Unknown'}</p>
+								<p class="member-name">{member.name ?? 'Unknown'}</p>
 								{#if member.startYear}
 									<p class="member-date">
 										{formatDateRange(member.startYear, member.startMonth, member.endYear, member.endMonth, member.isCurrent)}
@@ -219,8 +218,8 @@
 			<h2 class="section-label">COACHES</h2>
 			<div class="member-list">
 				{#each currentCoaches as coach}
-					{#if coach.profileId && coach.slug}
-						<a href="/coaches/{coach.slug}" class="member-row">
+					{#if coach.profileUrl}
+						<a href={coach.profileUrl} class="member-row">
 							{#if coach.photoUrl}
 								<img src={coach.photoUrl} alt={coach.name} class="member-avatar" loading="lazy" />
 							{:else}
@@ -242,7 +241,7 @@
 							<div class="member-avatar member-avatar-placeholder">
 								<UserCheck size={14} />
 							</div>
-							<p class="member-name">{coach.coachName ?? 'Unknown'}</p>
+							<p class="member-name">{coach.name ?? 'Unknown'}</p>
 						</div>
 					{/if}
 				{/each}
@@ -256,9 +255,8 @@
 			<h2 class="section-label">ALUMNI</h2>
 			<div class="member-grid">
 				{#each alumniMembers as member}
-					{@const isLinked = !!(member.profileId && member.slug)}
-					{#if isLinked}
-						<a href="/performers/{member.slug}" class="member-card member-card-alumni">
+					{#if member.profileUrl}
+						<a href={member.profileUrl} class="member-card member-card-alumni">
 							{#if member.photoUrl}
 								<img src={member.photoUrl} alt={member.name} class="member-avatar" loading="lazy" />
 							{:else}
@@ -281,7 +279,7 @@
 								<Users size={14} />
 							</div>
 							<div>
-								<p class="member-name">{member.memberName ?? 'Unknown'}</p>
+								<p class="member-name">{member.name ?? 'Unknown'}</p>
 								{#if member.startYear}
 									<p class="member-date">
 										{formatDateRange(member.startYear, member.startMonth, member.endYear, member.endMonth, member.isCurrent)}
@@ -301,8 +299,8 @@
 			<h2 class="section-label">PREVIOUS COACHES</h2>
 			<div class="member-list">
 				{#each alumniCoaches as coach}
-					{#if coach.profileId && coach.slug}
-						<a href="/coaches/{coach.slug}" class="member-row member-row-alumni">
+					{#if coach.profileUrl}
+						<a href={coach.profileUrl} class="member-row member-row-alumni">
 							{#if coach.photoUrl}
 								<img src={coach.photoUrl} alt={coach.name} class="member-avatar" loading="lazy" />
 							{:else}
@@ -324,7 +322,7 @@
 							<div class="member-avatar member-avatar-placeholder">
 								<UserCheck size={14} />
 							</div>
-							<p class="member-name">{coach.coachName ?? 'Unknown'}</p>
+							<p class="member-name">{coach.name ?? 'Unknown'}</p>
 						</div>
 					{/if}
 				{/each}

@@ -2,9 +2,9 @@ import { redirect, fail, error } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { env } from '$env/dynamic/private';
 import { db } from '$server/db';
-import { teams, teamMembers, teamCoaches, tags, entityTags, personalProfiles } from '$server/db/schema';
+import { teams, teamMembers, teamCoaches, tags, entityTags } from '$server/db/schema';
 import { eq, and } from 'drizzle-orm';
-import { getTeamBySlug, getTeamMembers, getOrCreateStubTeam, resolveTeamSlug } from '$server/teams';
+import { getTeamBySlug, getTeamCoaches, getTeamMembers, getOrCreateStubTeam, resolveTeamSlug } from '$server/teams';
 import { getProfileByUserId, findProfileIdByEmail, getUserByProfileId } from '$server/profiles';
 import { sendTeamInvite, sendTeamRoleAddedNotification } from '$server/email';
 import { canEditTeam } from '$server/permissions';
@@ -75,19 +75,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 
 	const [members, coaches, teamTags] = await Promise.all([
 		getTeamMembers(team.id),
-		db
-			.select({
-				id: teamCoaches.id,
-				profileId: teamCoaches.profileId,
-				coachName: teamCoaches.coachName,
-				name: personalProfiles.name,
-				slug: personalProfiles.slug,
-				isCurrent: teamCoaches.isCurrent,
-				approvalStatus: teamCoaches.approvalStatus
-			})
-			.from(teamCoaches)
-			.leftJoin(personalProfiles, eq(teamCoaches.profileId, personalProfiles.id))
-			.where(eq(teamCoaches.teamId, team.id)),
+		getTeamCoaches(team.id),
 		db
 			.select({ id: entityTags.id, tagId: entityTags.tagId, name: tags.name, status: tags.status })
 			.from(entityTags)

@@ -15,7 +15,7 @@
 	let { data }: { data: PageData } = $props();
 	let profile = $derived(data.profile);
 	let performer = $derived(data.performer);
-	let highlights = $derived(normalizeHighlights(performer?.videoHighlights));
+	let highlights = $derived(normalizeHighlights(performer.videoHighlights));
 	let memberships = $derived(data.memberships);
 	let profileTags = $derived(data.profileTags);
 	let isViewerAdmin = $derived(data.isViewerAdmin);
@@ -111,13 +111,13 @@
 					{#if performer}
 						<span class="zine-tag tag-accent"><Sparkles size={10} /> PERFORMER</span>
 					{/if}
-					{#if performer?.lookingForPracticeGroup}
+					{#if performer.lookingForPracticeGroup}
 						<span class="zine-tag">SEEKING PRACTICE GROUP</span>
 					{/if}
-					{#if performer?.lookingForSmallGroup}
+					{#if performer.lookingForSmallGroup}
 						<span class="zine-tag">SEEKING SMALL GROUP</span>
 					{/if}
-					{#if performer?.lookingForIndieTeam}
+					{#if performer.lookingForIndieTeam}
 						<span class="zine-tag">SEEKING INDIE TEAM</span>
 					{/if}
 					{#each profileTags ?? [] as tag}

@@ -39,38 +39,33 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		db.select({ id: users.id, admin: users.admin }).from(users).where(eq(users.id, profile.userId)).limit(1)
 	]);
 
-	const performer = performerRows[0] ?? null;
+	const performer = performerRows[0];
+	if (!performer) error(404, 'Performer not found');
 
-	const profileTags = performer
-		? await db
-				.select({ id: entityTags.id, name: tags.name })
-				.from(entityTags)
-				.innerJoin(tags, eq(entityTags.tagId, tags.id))
-				.where(and(eq(entityTags.entityId, performer.id), eq(entityTags.domain, 'performer'), eq(tags.status, 'approved')))
-		: [];
-
-	const entityId = performer?.id ?? null;
-	const [reactionCounts, userReactions] = entityId
-		? await Promise.all([
-				db
-					.select({ reactionType: reactions.reactionType, count: count() })
+	const [profileTags, reactionCounts, userReactions] = await Promise.all([
+		db
+			.select({ id: entityTags.id, name: tags.name })
+			.from(entityTags)
+			.innerJoin(tags, eq(entityTags.tagId, tags.id))
+			.where(and(eq(entityTags.entityId, performer.id), eq(entityTags.domain, 'performer'), eq(tags.status, 'approved'))),
+		db
+			.select({ reactionType: reactions.reactionType, count: count() })
+			.from(reactions)
+			.where(and(eq(reactions.entityId, performer.id), eq(reactions.entityType, 'performer')))
+			.groupBy(reactions.reactionType),
+		locals.user
+			? db
+					.select({ reactionType: reactions.reactionType })
 					.from(reactions)
-					.where(and(eq(reactions.entityId, entityId), eq(reactions.entityType, 'performer')))
-					.groupBy(reactions.reactionType),
-				locals.user
-					? db
-							.select({ reactionType: reactions.reactionType })
-							.from(reactions)
-							.where(
-								and(
-									eq(reactions.entityId, entityId),
-									eq(reactions.entityType, 'performer'),
-									eq(reactions.userId, locals.user.id)
-								)
-							)
-					: Promise.resolve([])
-			])
-		: [[], []];
+					.where(
+						and(
+							eq(reactions.entityId, performer.id),
+							eq(reactions.entityType, 'performer'),
+							eq(reactions.userId, locals.user.id)
+						)
+					)
+			: Promise.resolve([])
+	]);
 
 	return {
 		profile,
