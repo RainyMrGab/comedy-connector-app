@@ -18,9 +18,11 @@ import {
 	reactions,
 	teamCoaches,
 	teamMembers,
-	teams
+	teams,
+	users
 } from '$server/db/schema';
-import { and, eq, inArray } from 'drizzle-orm';
+import { deleteAuthUser } from '$server/supabase';
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -115,6 +117,198 @@ async function findRoleProfile(conn: Tx | typeof db, role: RoleProfile, userId: 
 		.innerJoin(personalProfiles, eq(table.profileId, personalProfiles.id))
 		.where(eq(personalProfiles.userId, userId));
 	return row ?? null;
+}
+
+/** What deleting an account removes, and the teams that first need a new owner or a delete. */
+export async function getAccountDeletionSummary(userId: string) {
+	const [profile] = await db
+		.select({ id: personalProfiles.id, name: personalProfiles.name })
+		.from(personalProfiles)
+		.where(eq(personalProfiles.userId, userId));
+	const [performer, coach] = await Promise.all([
+		findRoleProfile(db, 'performer', userId),
+		findRoleProfile(db, 'coach', userId)
+	]);
+	const roleProfileIds = [performer?.id, coach?.id].filter((id) => id !== undefined);
+
+	const owned = await db
+		.select({ id: teams.id, name: teams.name })
+		.from(teams)
+		.where(eq(teams.createdByUserId, userId))
+		.orderBy(asc(teams.name));
+	const ownedTeams = await Promise.all(
+		owned.map(async (team) => ({ ...team, candidates: await getOwnerCandidates(db, team.id, userId) }))
+	);
+
+	const [reactionsGiven, reactionsReceived, messagesSent, messagesReceived, memberOf, coachOf] =
+		await Promise.all([
+			db.$count(reactions, eq(reactions.userId, userId)),
+			roleProfileIds.length ? db.$count(reactions, inArray(reactions.entityId, roleProfileIds)) : 0,
+			db.$count(contactMessages, eq(contactMessages.senderUserId, userId)),
+			profile ? db.$count(contactMessages, sentToProfile(profile.id)) : 0,
+			profile ? getApprovedTeams(teamMembers, profile.id) : [],
+			profile ? getApprovedTeams(teamCoaches, profile.id) : []
+		]);
+
+	// Their name stays on these, except any they own and choose to delete.
+	const rosterTeams = [...new Map([...memberOf, ...coachOf].map((t) => [t.id, t])).values()];
+
+	return {
+		profileName: profile?.name ?? null,
+		hasPerformerProfile: performer !== null,
+		hasCoachProfile: coach !== null,
+		reactionsGiven,
+		reactionsReceived,
+		messagesSent,
+		messagesReceived,
+		ownedTeams,
+		rosterTeams
+	};
+}
+
+function getApprovedTeams(roster: typeof teamMembers | typeof teamCoaches, profileId: string) {
+	return db
+		.select({ id: teams.id, name: teams.name })
+		.from(roster)
+		.innerJoin(teams, eq(roster.teamId, teams.id))
+		.where(and(eq(roster.profileId, profileId), eq(roster.approvalStatus, 'approved')))
+		.orderBy(asc(teams.name));
+}
+
+/** Current, approved members with an account, other than the departing owner. */
+function getOwnerCandidates(conn: Tx | typeof db, teamId: string, departingUserId: string) {
+	return conn
+		.selectDistinct({
+			profileId: personalProfiles.id,
+			userId: personalProfiles.userId,
+			name: personalProfiles.name
+		})
+		.from(teamMembers)
+		.innerJoin(personalProfiles, eq(teamMembers.profileId, personalProfiles.id))
+		.where(
+			and(
+				eq(teamMembers.teamId, teamId),
+				eq(teamMembers.approvalStatus, 'approved'),
+				eq(teamMembers.isCurrent, true),
+				ne(personalProfiles.userId, departingUserId)
+			)
+		)
+		.orderBy(asc(personalProfiles.name));
+}
+
+/** For each owned team id: the profile id of its new owner, or 'delete'. */
+export type TeamChoices = Map<string, string>;
+
+/**
+ * Delete an account: its login, profiles, and everything attached to them.
+ *
+ * Every team the user owns must have a choice. If the choices no longer match the database, for
+ * example because a chosen owner has left the team, nothing is deleted.
+ */
+export async function deleteAccount(userId: string, choices: TeamChoices): Promise<void> {
+	await db.transaction(async (tx) => {
+		const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
+		if (!user) throw new DeletionError(404, 'This account no longer exists.');
+		const [profile] = await tx
+			.select()
+			.from(personalProfiles)
+			.where(eq(personalProfiles.userId, userId));
+
+		await settleOwnedTeams(tx, userId, profile?.id ?? null, choices);
+		if (profile) await removeProfile(tx, userId, profile);
+		await removeOpenInvitations(tx, [user.email, profile?.contactEmail]);
+		await tx.delete(users).where(eq(users.id, userId));
+
+		// Last, so that a failure here rolls everything back and leaves the account working.
+		await deleteAuthUser(user.identityId);
+	});
+}
+
+async function settleOwnedTeams(
+	tx: Tx,
+	userId: string,
+	profileId: string | null,
+	choices: TeamChoices
+): Promise<void> {
+	const owned = await tx.select().from(teams).where(eq(teams.createdByUserId, userId)).for('update');
+	if (owned.length !== choices.size || owned.some((team) => !choices.has(team.id))) {
+		throw new DeletionError(409, 'Choose what happens to each team you own, then try again.');
+	}
+
+	for (const team of owned) {
+		const choice = choices.get(team.id);
+		if (choice === 'delete') continue;
+
+		const candidates = await getOwnerCandidates(tx, team.id, userId);
+		const newOwner = candidates.find((c) => c.profileId === choice);
+		if (!newOwner) {
+			throw new DeletionError(
+				409,
+				`The person you chose for ${team.name} can no longer take it over. Choose again.`
+			);
+		}
+		await tx
+			.update(teams)
+			.set({
+				createdByUserId: newOwner.userId,
+				primaryContactProfileId:
+					team.primaryContactProfileId === profileId ? newOwner.profileId : team.primaryContactProfileId,
+				updatedAt: new Date()
+			})
+			.where(eq(teams.id, team.id));
+	}
+
+	await removeTeams(
+		tx,
+		owned.filter((team) => choices.get(team.id) === 'delete').map((team) => team.id)
+	);
+}
+
+/** Clear everything that refers to a profile. The profile itself goes when its user is deleted. */
+async function removeProfile(
+	tx: Tx,
+	userId: string,
+	profile: { id: string; name: string }
+): Promise<void> {
+	// Teams keep the person's name as plain text. Roles they never accepted are removed.
+	const kept = { profileId: null, inviteEmail: null, inviteToken: null, updatedAt: new Date() };
+	for (const roster of [teamMembers, teamCoaches]) {
+		await tx
+			.delete(roster)
+			.where(and(eq(roster.profileId, profile.id), ne(roster.approvalStatus, 'approved')));
+	}
+	await tx
+		.update(teamMembers)
+		.set({ ...kept, memberName: profile.name })
+		.where(eq(teamMembers.profileId, profile.id));
+	await tx
+		.update(teamCoaches)
+		.set({ ...kept, coachName: profile.name })
+		.where(eq(teamCoaches.profileId, profile.id));
+
+	for (const role of ['performer', 'coach'] as const) {
+		const roleProfile = await findRoleProfile(tx, role, userId);
+		if (roleProfile) await removeTagsAndReactions(tx, [roleProfile.id]);
+	}
+	await tx.delete(contactMessages).where(sentToProfile(profile.id));
+}
+
+/** Invitations sent to an address before it was linked to a profile. */
+async function removeOpenInvitations(tx: Tx, emails: (string | null | undefined)[]): Promise<void> {
+	// Invitation addresses are stored in lower case.
+	const addresses = emails.filter((email) => !!email).map((email) => email!.toLowerCase());
+	for (const roster of [teamMembers, teamCoaches]) {
+		await tx
+			.delete(roster)
+			.where(and(isNull(roster.profileId), inArray(roster.inviteEmail, addresses)));
+	}
+}
+
+function sentToProfile(profileId: string) {
+	return and(
+		eq(contactMessages.recipientType, 'personal_profile'),
+		eq(contactMessages.recipientId, profileId)
+	);
 }
 
 /** Remove teams and everything that refers to them. Roster entries go by cascade. */
