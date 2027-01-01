@@ -8,8 +8,10 @@ Disallow: /preview/
 Disallow: /approvals
 Disallow: /profile
 Disallow: /auth
+Disallow: /account
 Disallow: /teams/create
 Disallow: /teams/*/edit
 Disallow: /teams/*/claim
+Disallow: /teams/*/delete
 
 Sitemap: https://pgh.comedyconnector.app/sitemap.xml

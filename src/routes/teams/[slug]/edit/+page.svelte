@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import type { PageData, ActionData } from './$types';
+	import DangerZone from '$components/ui/DangerZone.svelte';
 	import ProfileSearch from '$components/ui/ProfileSearch.svelte';
 	import TagEditor from '$components/ui/TagEditor.svelte';
 	import PhotoPicker from '$components/ui/PhotoPicker.svelte';
@@ -155,7 +156,7 @@
 			{#each members as member}
 				<div class="roster-row">
 					<div class="roster-info">
-						<span class="roster-name">{member.name ?? member.memberName ?? 'Unknown'}</span>
+						<span class="roster-name">{member.name ?? 'Unknown'}</span>
 						{#if member.approvalStatus === 'pending'}
 							<span class="status-tag">PENDING</span>
 						{:else if !member.isCurrent}
@@ -223,7 +224,7 @@
 			{#each coaches as coach}
 				<div class="roster-row">
 					<div class="roster-info">
-						<span class="roster-name">{coach.name ?? coach.coachName ?? 'Unknown'}</span>
+						<span class="roster-name">{coach.name ?? 'Unknown'}</span>
 						{#if coach.approvalStatus === 'pending'}
 							<span class="status-tag">PENDING</span>
 						{:else if !coach.isCurrent}
@@ -284,6 +285,14 @@
 			</div>
 		</form>
 	</section>
+
+	{#if data.isOwner}
+		<DangerZone
+			description="Permanently delete this team, its roster and everything on its page."
+			href="/teams/{team.slug}/delete"
+			label="DELETE TEAM"
+		/>
+	{/if}
 </div>
 
 {#if inviteDialog.open}

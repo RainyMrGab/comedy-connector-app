@@ -23,6 +23,12 @@ export function createSupabaseAdminClient() {
 	});
 }
 
+/** Delete a Supabase Auth login. A login that is already gone counts as deleted. */
+export async function deleteAuthUser(identityId: string): Promise<void> {
+	const { error } = await createSupabaseAdminClient().auth.admin.deleteUser(identityId);
+	if (error && error.status !== 404) throw error;
+}
+
 /**
  * Create a Supabase server client that reads/writes session cookies via the
  * SvelteKit `Cookies` interface. Call once per request in hooks.server.ts

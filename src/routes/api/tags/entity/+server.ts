@@ -2,6 +2,7 @@ import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { db } from '$server/db';
 import { tags, entityTags } from '$server/db/schema';
+import { canEditTaggedEntity } from '$server/permissions';
 import { eq, and, sql } from 'drizzle-orm';
 import type { TagDomain } from '$lib/types/tags';
 
@@ -28,6 +29,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!KEBAB_RE.test(normalized)) {
 		error(400, 'Tags must use kebab-case (e.g. long-form)');
 	}
+
+	if (!(await canEditTaggedEntity(domain, entityId, locals.user))) error(403, 'Forbidden');
 
 	// Find existing tag or create one
 	const [existing] = await db

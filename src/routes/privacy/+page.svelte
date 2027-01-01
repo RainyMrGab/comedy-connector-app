@@ -39,8 +39,11 @@
 
 		<h2>Your choices</h2>
 		<p>
-			You can edit or remove most of your profile information at any time from your account
-			settings. To request deletion of your account entirely, reach out via the
+			You can edit or remove your profile information at any time, and delete your performer or
+			coach profile from its edit page. You can also <a href="/account/delete">delete your account</a>,
+			which permanently removes your login, your profiles and the images you uploaded. Your name
+			stays as plain text on the rosters of teams you were part of. If you'd like it removed from
+			those too, or need any other help, reach out via the
 			<a href="https://github.com/RainyMrGab/comedy-connector-app/issues" target="_blank" rel="noopener noreferrer">GitHub issues page</a>
 			or the <a href="/feedback">feedback form</a>.
 		</p>

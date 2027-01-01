@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import DangerZone from '$components/ui/DangerZone.svelte';
 	import PhotoPicker from '$components/ui/PhotoPicker.svelte';
 	import type { PageData, ActionData } from './$types';
 
@@ -96,6 +97,12 @@
 			{/if}
 		</div>
 	</form>
+
+	<DangerZone
+		description="Permanently delete your account, including your login and all of your profiles."
+		href="/account/delete"
+		label="DELETE ACCOUNT"
+	/>
 </div>
 
 <style>

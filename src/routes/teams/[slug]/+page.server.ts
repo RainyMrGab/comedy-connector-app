@@ -1,9 +1,9 @@
 import { error, fail } from '@sveltejs/kit';
 import type { PageServerLoad, Actions } from './$types';
 import { db } from '$server/db';
-import { teamCoaches, personalProfiles, tags, entityTags, reactions } from '$server/db/schema';
+import { personalProfiles, tags, entityTags, reactions } from '$server/db/schema';
 import { eq, and, count } from 'drizzle-orm';
-import { getTeamBySlug, getTeamMembers } from '$server/teams';
+import { getTeamBySlug, getTeamCoaches, getTeamMembers } from '$server/teams';
 
 export const load: PageServerLoad = async ({ params, locals }) => {
 	const team = await getTeamBySlug(params.slug);
@@ -11,24 +11,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 
 	const [members, coaches, teamTags] = await Promise.all([
 		getTeamMembers(team.id),
-		db
-			.select({
-				id: teamCoaches.id,
-				profileId: teamCoaches.profileId,
-				coachName: teamCoaches.coachName,
-				name: personalProfiles.name,
-				slug: personalProfiles.slug,
-				photoUrl: personalProfiles.photoUrl,
-				startYear: teamCoaches.startYear,
-				startMonth: teamCoaches.startMonth,
-				endYear: teamCoaches.endYear,
-				endMonth: teamCoaches.endMonth,
-				isCurrent: teamCoaches.isCurrent,
-				approvalStatus: teamCoaches.approvalStatus
-			})
-			.from(teamCoaches)
-			.leftJoin(personalProfiles, eq(teamCoaches.profileId, personalProfiles.id))
-			.where(eq(teamCoaches.teamId, team.id)),
+		getTeamCoaches(team.id),
 		db
 			.select({ id: entityTags.id, name: tags.name })
 			.from(entityTags)

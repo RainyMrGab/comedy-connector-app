@@ -94,13 +94,5 @@ export const actions: Actions = {
 		}
 
 		redirect(302, '/profile');
-	},
-
-	remove: async ({ locals }) => {
-		if (!locals.user) return fail(401, { error: 'Not authenticated' });
-		const profile = await getProfileByUserId(locals.user.id);
-		if (!profile) return fail(400, { error: 'Profile not found' });
-		await db.delete(performerProfiles).where(eq(performerProfiles.profileId, profile.id));
-		redirect(302, '/profile');
 	}
 };

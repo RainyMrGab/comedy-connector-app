@@ -93,6 +93,8 @@
 			<span class="card-go">→</span>
 		</a>
 	</div>
+
+	<p class="delete-account"><a href="/account/delete">Delete account</a></p>
 </div>
 
 <style>
@@ -119,4 +121,6 @@
 	.card-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.12em; color: var(--zine-muted); border: 1px solid var(--zine-muted); padding: 2px 8px; width: fit-content; }
 	.card-action-label { font-family: var(--font-body); font-size: 13px; font-weight: 700; letter-spacing: 0.06em; margin: 0; }
 	.card-go { font-size: 16px; color: var(--zine-accent); }
+	.delete-account { margin-top: 40px; font-size: 13px; }
+	.delete-account a { color: var(--zine-accent); text-decoration: underline; }
 </style>

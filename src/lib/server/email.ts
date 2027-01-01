@@ -1,7 +1,9 @@
-import { emailService } from '$lib/services/email';
+import { emailService, type EmailAttachment } from '$lib/services/email';
 import * as contactTemplate from './email-templates/contact';
 import * as feedbackTemplate from './email-templates/feedback';
+import * as teamDeletedTemplate from './email-templates/team-deleted';
 import * as teamInviteTemplate from './email-templates/team-invite';
+import * as teamOwnershipTemplate from './email-templates/team-ownership';
 import * as teamRoleAddedTemplate from './email-templates/team-role-added';
 
 export interface ContactEmailParams {
@@ -107,6 +109,48 @@ export async function sendTeamRoleAddedNotification(params: TeamRoleAddedEmailPa
 	});
 
 	if (!success) throw new Error(error || 'Failed to send team role added notification email');
+}
+
+export interface TeamOwnershipEmailParams {
+	to: string;
+	name: string;
+	teamName: string;
+	previousOwnerName: string;
+	teamUrl: string;
+	siteUrl: string;
+}
+
+export async function sendTeamOwnershipNotice(params: TeamOwnershipEmailParams): Promise<void> {
+	const { success, error } = await emailService.send({
+		to: params.to,
+		subject: teamOwnershipTemplate.subject(params),
+		html: teamOwnershipTemplate.html(params),
+		text: teamOwnershipTemplate.text(params)
+	});
+
+	if (!success) throw new Error(error || 'Failed to send team ownership email');
+}
+
+export interface TeamDeletedEmailParams {
+	to: string;
+	name: string;
+	team: teamDeletedTemplate.TeamProfileCopy;
+	photo: EmailAttachment | null;
+	siteUrl: string;
+}
+
+export async function sendTeamDeletedCopy(params: TeamDeletedEmailParams): Promise<void> {
+	const templateParams = { ...params, hasPhotoAttached: params.photo !== null };
+
+	const { success, error } = await emailService.send({
+		to: params.to,
+		subject: teamDeletedTemplate.subject(templateParams),
+		html: teamDeletedTemplate.html(templateParams),
+		text: teamDeletedTemplate.text(templateParams),
+		attachments: params.photo ? [params.photo] : undefined
+	});
+
+	if (!success) throw new Error(error || 'Failed to send deleted team email');
 }
 
 // Freshness reminder emails are now sent via src/lib/server/reminders.ts

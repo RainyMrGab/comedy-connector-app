@@ -108,6 +108,7 @@ pnpm dev               # local dev — connects to Supabase staging, /dev-login 
 pnpm dev:prod          # local dev in "prod mode" — real login flow, no /dev-login
 pnpm build             # production build
 pnpm check             # TypeScript + Svelte type checking
+pnpm test              # unit and integration tests (no database needed)
 pnpm db:generate       # generate a migration SQL file from schema changes
 pnpm db:migrate        # apply pending migrations to staging DB
 pnpm db:studio         # Drizzle Studio GUI (uses SUPABASE_DIRECT_URL)
