@@ -1,5 +1,15 @@
 import { z } from 'zod';
 
+// These messages are shown next to form fields, and zod 4's defaults read like type errors.
+z.config({
+	customError: (issue) => {
+		if (issue.code !== 'too_big') return undefined;
+		if (issue.origin === 'string') return `Must be at most ${issue.maximum} characters`;
+		if (issue.origin === 'array') return `Must have at most ${issue.maximum} items`;
+		return undefined;
+	}
+});
+
 export const socialLinksSchema = z.object({
 	instagram: z.string().url().optional().or(z.literal('')),
 	tiktok: z.string().url().optional().or(z.literal('')),
