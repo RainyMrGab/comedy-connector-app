@@ -7,6 +7,7 @@
  * Inside a transaction, only use `tx`. The app's pool has a single connection, so a query on `db`
  * would wait forever for the transaction that is waiting on it.
  */
+import { fail } from '@sveltejs/kit';
 import { db } from '$server/db';
 import {
 	contactMessages,
@@ -88,4 +89,10 @@ async function removeTeams(tx: Tx, teamIds: string[]): Promise<void> {
 async function removeTagsAndReactions(tx: Tx, entityIds: string[]): Promise<void> {
 	await tx.delete(entityTags).where(inArray(entityTags.entityId, entityIds));
 	await tx.delete(reactions).where(inArray(reactions.entityId, entityIds));
+}
+
+/** Turn a refused delete into a form error. Anything else is unexpected, so it is rethrown. */
+export function failDeletion(err: unknown) {
+	if (err instanceof DeletionError) return fail(err.status, { error: err.message });
+	throw err;
 }

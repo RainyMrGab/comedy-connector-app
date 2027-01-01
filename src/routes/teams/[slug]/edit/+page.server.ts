@@ -83,7 +83,8 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 			.where(and(eq(entityTags.entityId, team.id), eq(entityTags.domain, 'team')))
 	]);
 
-	return { team, members, coaches, userProfile, teamTags };
+	const isOwner = team.createdByUserId === locals.user.id;
+	return { team, members, coaches, userProfile, teamTags, isOwner };
 };
 
 export const actions: Actions = {

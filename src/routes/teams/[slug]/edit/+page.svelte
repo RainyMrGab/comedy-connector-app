@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import type { PageData, ActionData } from './$types';
+	import DangerZone from '$components/ui/DangerZone.svelte';
 	import ProfileSearch from '$components/ui/ProfileSearch.svelte';
 	import TagEditor from '$components/ui/TagEditor.svelte';
 	import PhotoPicker from '$components/ui/PhotoPicker.svelte';
@@ -284,6 +285,14 @@
 			</div>
 		</form>
 	</section>
+
+	{#if data.isOwner}
+		<DangerZone
+			description="Permanently delete this team, its roster and everything on its page."
+			href="/teams/{team.slug}/delete"
+			label="DELETE TEAM"
+		/>
+	{/if}
 </div>
 
 {#if inviteDialog.open}
