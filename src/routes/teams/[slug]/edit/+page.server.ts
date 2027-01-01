@@ -7,8 +7,11 @@ import { eq, and } from 'drizzle-orm';
 import { getTeamBySlug, getTeamMembers, getOrCreateStubTeam, resolveTeamSlug } from '$server/teams';
 import { getProfileByUserId, findProfileIdByEmail, getUserByProfileId } from '$server/profiles';
 import { sendTeamInvite, sendTeamRoleAddedNotification } from '$server/email';
+import { canEditTeam } from '$server/permissions';
 import { getNotificationPreferences } from '$server/notifications';
 import { teamSchema } from '$utils/validation';
+
+const NOT_A_MEMBER = 'You must be a team member to edit this team';
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -68,23 +71,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 
 	// Must be creator or an approved member
 	const userProfile = await getProfileByUserId(locals.user.id);
-	const isMember =
-		team.createdByUserId === locals.user.id ||
-		(userProfile &&
-			(await db
-				.select({ id: teamMembers.id })
-				.from(teamMembers)
-				.where(
-					and(
-						eq(teamMembers.teamId, team.id),
-						eq(teamMembers.profileId, userProfile.id),
-						eq(teamMembers.approvalStatus, 'approved')
-					)
-				)
-				.limit(1)
-				.then((r) => r.length > 0)));
-
-	if (!isMember) error(403, 'You must be a team member to edit this team');
+	if (!(await canEditTeam(team, locals.user.id))) error(403, NOT_A_MEMBER);
 
 	const [members, coaches, teamTags] = await Promise.all([
 		getTeamMembers(team.id),
@@ -117,6 +104,7 @@ export const actions: Actions = {
 		if (!locals.user) return fail(401, { error: 'Not authenticated' });
 		const team = await getTeamBySlug(params.slug);
 		if (!team) return fail(404, { error: 'Not found' });
+		if (!(await canEditTeam(team, locals.user.id))) return fail(403, { error: NOT_A_MEMBER });
 
 		const formData = await request.formData();
 		const raw = {
@@ -154,6 +142,7 @@ export const actions: Actions = {
 		if (!locals.user) return fail(401, { error: 'Not authenticated' });
 		const team = await getTeamBySlug(params.slug);
 		if (!team) return fail(404, { error: 'Not found' });
+		if (!(await canEditTeam(team, locals.user.id))) return fail(403, { error: NOT_A_MEMBER });
 
 		const formData = await request.formData();
 		const memberName = formData.get('memberName')?.toString() || null;
@@ -199,6 +188,7 @@ export const actions: Actions = {
 		if (!locals.user) return fail(401, { error: 'Not authenticated' });
 		const team = await getTeamBySlug(params.slug);
 		if (!team) return fail(404, { error: 'Not found' });
+		if (!(await canEditTeam(team, locals.user.id))) return fail(403, { error: NOT_A_MEMBER });
 
 		const formData = await request.formData();
 		const inviteName = String(formData.get('inviteName') ?? '').trim();
@@ -234,6 +224,7 @@ export const actions: Actions = {
 		if (!locals.user) return fail(401, { error: 'Not authenticated' });
 		const team = await getTeamBySlug(params.slug);
 		if (!team) return fail(404, { error: 'Not found' });
+		if (!(await canEditTeam(team, locals.user.id))) return fail(403, { error: NOT_A_MEMBER });
 
 		const formData = await request.formData();
 		const memberId = formData.get('memberId')?.toString();
@@ -248,6 +239,7 @@ export const actions: Actions = {
 		if (!locals.user) return fail(401, { error: 'Not authenticated' });
 		const team = await getTeamBySlug(params.slug);
 		if (!team) return fail(404, { error: 'Not found' });
+		if (!(await canEditTeam(team, locals.user.id))) return fail(403, { error: NOT_A_MEMBER });
 
 		const formData = await request.formData();
 		const coachName = formData.get('coachName')?.toString() || null;
@@ -282,6 +274,7 @@ export const actions: Actions = {
 		if (!locals.user) return fail(401, { error: 'Not authenticated' });
 		const team = await getTeamBySlug(params.slug);
 		if (!team) return fail(404, { error: 'Not found' });
+		if (!(await canEditTeam(team, locals.user.id))) return fail(403, { error: NOT_A_MEMBER });
 
 		const formData = await request.formData();
 		const inviteName = String(formData.get('inviteName') ?? '').trim();
@@ -317,6 +310,7 @@ export const actions: Actions = {
 		if (!locals.user) return fail(401, { error: 'Not authenticated' });
 		const team = await getTeamBySlug(params.slug);
 		if (!team) return fail(404, { error: 'Not found' });
+		if (!(await canEditTeam(team, locals.user.id))) return fail(403, { error: NOT_A_MEMBER });
 
 		const formData = await request.formData();
 		const memberId = formData.get('memberId')?.toString();
@@ -335,6 +329,7 @@ export const actions: Actions = {
 		if (!locals.user) return fail(401, { error: 'Not authenticated' });
 		const team = await getTeamBySlug(params.slug);
 		if (!team) return fail(404, { error: 'Not found' });
+		if (!(await canEditTeam(team, locals.user.id))) return fail(403, { error: NOT_A_MEMBER });
 
 		const formData = await request.formData();
 		const coachId = formData.get('coachId')?.toString();
@@ -353,6 +348,7 @@ export const actions: Actions = {
 		if (!locals.user) return fail(401, { error: 'Not authenticated' });
 		const team = await getTeamBySlug(params.slug);
 		if (!team) return fail(404, { error: 'Not found' });
+		if (!(await canEditTeam(team, locals.user.id))) return fail(403, { error: NOT_A_MEMBER });
 
 		const formData = await request.formData();
 		const coachId = formData.get('coachId')?.toString();
