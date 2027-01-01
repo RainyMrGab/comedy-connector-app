@@ -7,7 +7,7 @@ import {
 	performerProfiles,
 	coachProfiles
 } from '$server/db/schema';
-import { eq, ilike } from 'drizzle-orm';
+import { asc, eq, ilike } from 'drizzle-orm';
 import { generateSlug, uniquifySlug } from '$utils/slug';
 
 /** Resolve or create a unique slug for a team name. */
@@ -66,8 +66,8 @@ export async function getOrCreateStubTeam(name: string): Promise<typeof teams.$i
 }
 
 /** Get team members with their profile info. `profileUrl` is null without a performer profile. */
-export async function getTeamMembers(teamId: string) {
-	const rows = await db
+export async function getTeamMembers(teamId: string, conn: Pick<typeof db, 'select'> = db) {
+	const rows = await conn
 		.select({
 			id: teamMembers.id,
 			profileId: teamMembers.profileId,
@@ -86,7 +86,8 @@ export async function getTeamMembers(teamId: string) {
 		.from(teamMembers)
 		.leftJoin(personalProfiles, eq(teamMembers.profileId, personalProfiles.id))
 		.leftJoin(performerProfiles, eq(performerProfiles.profileId, personalProfiles.id))
-		.where(eq(teamMembers.teamId, teamId));
+		.where(eq(teamMembers.teamId, teamId))
+		.orderBy(asc(teamMembers.createdAt));
 
 	return rows.map(({ profileName, memberName, slug, performerProfileId, ...row }) => ({
 		...row,
@@ -96,8 +97,8 @@ export async function getTeamMembers(teamId: string) {
 }
 
 /** Get team coaches with their profile info. `profileUrl` is null without a coach profile. */
-export async function getTeamCoaches(teamId: string) {
-	const rows = await db
+export async function getTeamCoaches(teamId: string, conn: Pick<typeof db, 'select'> = db) {
+	const rows = await conn
 		.select({
 			id: teamCoaches.id,
 			profileId: teamCoaches.profileId,
@@ -116,7 +117,8 @@ export async function getTeamCoaches(teamId: string) {
 		.from(teamCoaches)
 		.leftJoin(personalProfiles, eq(teamCoaches.profileId, personalProfiles.id))
 		.leftJoin(coachProfiles, eq(coachProfiles.profileId, personalProfiles.id))
-		.where(eq(teamCoaches.teamId, teamId));
+		.where(eq(teamCoaches.teamId, teamId))
+		.orderBy(asc(teamCoaches.createdAt));
 
 	return rows.map(({ profileName, coachName, slug, coachProfileId, ...row }) => ({
 		...row,

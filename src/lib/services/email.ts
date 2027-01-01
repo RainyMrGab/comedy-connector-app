@@ -9,6 +9,11 @@ const getEnv = (key: string) => {
 	return undefined;
 };
 
+export interface EmailAttachment {
+	filename: string;
+	content: Buffer;
+}
+
 export interface EmailOptions {
 	to: string | string[];
 	subject: string;
@@ -16,6 +21,7 @@ export interface EmailOptions {
 	text: string;
 	replyTo?: string;
 	from?: string;
+	attachments?: EmailAttachment[];
 }
 
 class EmailService {
@@ -49,12 +55,15 @@ class EmailService {
 			subject: options.subject,
 			html: options.html,
 			text: options.text,
-			replyTo: options.replyTo
+			replyTo: options.replyTo,
+			attachments: options.attachments
 		};
 
 		if (!this.resend) {
 			console.log('--- MOCK EMAIL ---');
-			console.log(JSON.stringify(emailData, null, 2));
+			// Name attachments rather than dumping their bytes.
+			const attachments = options.attachments?.map((a) => `${a.filename} (${a.content.length} bytes)`);
+			console.log(JSON.stringify({ ...emailData, attachments }, null, 2));
 			console.log('------------------');
 			return { success: true };
 		}

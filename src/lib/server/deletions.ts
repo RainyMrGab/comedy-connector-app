@@ -21,6 +21,14 @@ import {
 	teams,
 	users
 } from '$server/db/schema';
+import {
+	captureTeam,
+	getDeletionRecipients,
+	getRecipient,
+	sendDeletionEmails,
+	type DeletedTeam,
+	type OwnershipChange
+} from '$server/deletion-emails';
 import { deleteAuthUser } from '$server/supabase';
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 
@@ -36,8 +44,8 @@ export class DeletionError extends Error {
 	}
 }
 
-export async function getTeamDeletionSummary(teamId: string) {
-	const [members, coaches, tagCount, reactionCount, messageCount] = await Promise.all([
+export async function getTeamDeletionSummary(teamId: string, userId: string) {
+	const [members, coaches, tagCount, reactionCount, messageCount, recipients] = await Promise.all([
 		db
 			.select({ isCurrent: teamMembers.isCurrent, approvalStatus: teamMembers.approvalStatus })
 			.from(teamMembers)
@@ -51,7 +59,8 @@ export async function getTeamDeletionSummary(teamId: string) {
 		db.$count(
 			contactMessages,
 			and(eq(contactMessages.recipientType, 'team'), eq(contactMessages.recipientId, teamId))
-		)
+		),
+		getDeletionRecipients(db, teamId, userId)
 	]);
 
 	const approvedMembers = members.filter((m) => m.approvalStatus === 'approved');
@@ -62,20 +71,32 @@ export async function getTeamDeletionSummary(teamId: string) {
 		invitations: [...members, ...coaches].filter((r) => r.approvalStatus === 'pending').length,
 		tags: tagCount,
 		reactions: reactionCount,
-		messages: messageCount
+		messages: messageCount,
+		emails: recipients.length
 	};
 }
 
-/** Delete a team. Only its owner may do this. */
-export async function deleteTeam(teamId: string, userId: string): Promise<void> {
-	await db.transaction(async (tx) => {
+/** What happened after a delete that the user should hear about. */
+export interface DeletionResult {
+	/** People who should have been emailed but could not be. */
+	emailFailures: number;
+}
+
+/**
+ * Delete a team. Only its owner may do this. The remaining members are emailed a copy of its page.
+ */
+export async function deleteTeam(teamId: string, userId: string): Promise<DeletionResult> {
+	const deleted = await db.transaction(async (tx) => {
 		const [team] = await tx.select().from(teams).where(eq(teams.id, teamId)).for('update');
 		if (!team) throw new DeletionError(404, 'This team no longer exists.');
 		if (team.createdByUserId !== userId) {
 			throw new DeletionError(403, 'Only the team owner can delete this team.');
 		}
+		const copy = await captureTeam(tx, team, userId);
 		await removeTeams(tx, [team.id]);
+		return copy;
 	});
+	return { emailFailures: await sendDeletionEmails([deleted]) };
 }
 
 export type RoleProfile = 'performer' | 'coach';
@@ -137,7 +158,11 @@ export async function getAccountDeletionSummary(userId: string) {
 		.where(eq(teams.createdByUserId, userId))
 		.orderBy(asc(teams.name));
 	const ownedTeams = await Promise.all(
-		owned.map(async (team) => ({ ...team, candidates: await getOwnerCandidates(db, team.id, userId) }))
+		owned.map(async (team) => ({
+			...team,
+			candidates: await getOwnerCandidates(db, team.id, userId),
+			emails: (await getDeletionRecipients(db, team.id, userId)).length
+		}))
 	);
 
 	const [reactionsGiven, reactionsReceived, messagesSent, messagesReceived, memberOf, coachOf] =
@@ -205,8 +230,8 @@ export type TeamChoices = Map<string, string>;
  * Every team the user owns must have a choice. If the choices no longer match the database, for
  * example because a chosen owner has left the team, nothing is deleted.
  */
-export async function deleteAccount(userId: string, choices: TeamChoices): Promise<void> {
-	await db.transaction(async (tx) => {
+export async function deleteAccount(userId: string, choices: TeamChoices): Promise<DeletionResult> {
+	const { deletedTeams, ownershipChanges } = await db.transaction(async (tx) => {
 		const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
 		if (!user) throw new DeletionError(404, 'This account no longer exists.');
 		const [profile] = await tx
@@ -214,30 +239,37 @@ export async function deleteAccount(userId: string, choices: TeamChoices): Promi
 			.from(personalProfiles)
 			.where(eq(personalProfiles.userId, userId));
 
-		await settleOwnedTeams(tx, userId, profile?.id ?? null, choices);
+		const settled = await settleOwnedTeams(tx, userId, profile ?? null, choices);
 		if (profile) await removeProfile(tx, userId, profile);
 		await removeOpenInvitations(tx, [user.email, profile?.contactEmail]);
 		await tx.delete(users).where(eq(users.id, userId));
 
 		// Last, so that a failure here rolls everything back and leaves the account working.
 		await deleteAuthUser(user.identityId);
+		return settled;
 	});
+	return { emailFailures: await sendDeletionEmails(deletedTeams, ownershipChanges) };
 }
 
 async function settleOwnedTeams(
 	tx: Tx,
 	userId: string,
-	profileId: string | null,
+	profile: { id: string; name: string } | null,
 	choices: TeamChoices
-): Promise<void> {
+): Promise<{ deletedTeams: DeletedTeam[]; ownershipChanges: OwnershipChange[] }> {
 	const owned = await tx.select().from(teams).where(eq(teams.createdByUserId, userId)).for('update');
 	if (owned.length !== choices.size || owned.some((team) => !choices.has(team.id))) {
 		throw new DeletionError(409, 'Choose what happens to each team you own, then try again.');
 	}
 
+	const deletedTeams: DeletedTeam[] = [];
+	const ownershipChanges: OwnershipChange[] = [];
 	for (const team of owned) {
 		const choice = choices.get(team.id);
-		if (choice === 'delete') continue;
+		if (choice === 'delete') {
+			deletedTeams.push(await captureTeam(tx, team, userId));
+			continue;
+		}
 
 		const candidates = await getOwnerCandidates(tx, team.id, userId);
 		const newOwner = candidates.find((c) => c.profileId === choice);
@@ -252,16 +284,25 @@ async function settleOwnedTeams(
 			.set({
 				createdByUserId: newOwner.userId,
 				primaryContactProfileId:
-					team.primaryContactProfileId === profileId ? newOwner.profileId : team.primaryContactProfileId,
+					profile && team.primaryContactProfileId === profile.id
+						? newOwner.profileId
+						: team.primaryContactProfileId,
 				updatedAt: new Date()
 			})
 			.where(eq(teams.id, team.id));
+		ownershipChanges.push({
+			newOwner: await getRecipient(tx, newOwner.userId),
+			teamName: team.name,
+			teamSlug: team.slug,
+			previousOwnerName: profile?.name ?? 'The previous owner'
+		});
 	}
 
 	await removeTeams(
 		tx,
 		owned.filter((team) => choices.get(team.id) === 'delete').map((team) => team.id)
 	);
+	return { deletedTeams, ownershipChanges };
 }
 
 /** Clear everything that refers to a profile. The profile itself goes when its user is deleted. */
@@ -327,6 +368,12 @@ async function removeTeams(tx: Tx, teamIds: string[]): Promise<void> {
 async function removeTagsAndReactions(tx: Tx, entityIds: string[]): Promise<void> {
 	await tx.delete(entityTags).where(inArray(entityTags.entityId, entityIds));
 	await tx.delete(reactions).where(inArray(reactions.entityId, entityIds));
+}
+
+/** A warning for the user when some emails failed, or undefined when all were sent. */
+export function emailWarning({ emailFailures }: DeletionResult): string | undefined {
+	if (emailFailures === 0) return undefined;
+	return `We couldn't email ${emailFailures} ${emailFailures === 1 ? 'person' : 'people'} about it, so you may want to tell them yourself.`;
 }
 
 /** Turn a refused delete into a form error. Anything else is unexpected, so it is rethrown. */

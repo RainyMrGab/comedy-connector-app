@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { deleteAccount, failDeletion, getAccountDeletionSummary } from '$server/deletions';
+import { deleteAccount, emailWarning, failDeletion, getAccountDeletionSummary } from '$server/deletions';
 
 const TEAM_FIELD = 'team:';
 
@@ -19,8 +19,9 @@ export const actions: Actions = {
 			if (name.startsWith(TEAM_FIELD) && value) choices.set(name.slice(TEAM_FIELD.length), String(value));
 		}
 
+		let result;
 		try {
-			await deleteAccount(locals.user.id, choices);
+			result = await deleteAccount(locals.user.id, choices);
 		} catch (err) {
 			return failDeletion(err);
 		}
@@ -31,6 +32,6 @@ export const actions: Actions = {
 		} catch (err) {
 			console.error('Failed to clear the session after an account delete:', err);
 		}
-		return { message: 'Your account was deleted.', redirectTo: '/' };
+		return { message: 'Your account was deleted.', warning: emailWarning(result), redirectTo: '/' };
 	}
 };

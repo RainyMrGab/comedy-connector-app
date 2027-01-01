@@ -65,15 +65,16 @@ describe('deleting a team', () => {
 	}
 
 	it('summarizes what will be removed', async () => {
-		const { team } = await setup();
-		expect(await getTeamDeletionSummary(team.id)).toEqual({
+		const { owner, team } = await setup();
+		expect(await getTeamDeletionSummary(team.id, owner.user.id)).toEqual({
 			members: 1,
 			alumni: 1,
 			coaches: 1,
 			invitations: 1,
 			tags: 1,
 			reactions: 1,
-			messages: 1
+			messages: 1,
+			emails: 1
 		});
 	});
 

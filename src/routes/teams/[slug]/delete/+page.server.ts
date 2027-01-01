@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { deleteTeam, failDeletion, getTeamDeletionSummary } from '$server/deletions';
+import { deleteTeam, emailWarning, failDeletion, getTeamDeletionSummary } from '$server/deletions';
 import { getTeamBySlug } from '$server/teams';
 
 export const load: PageServerLoad = async ({ params, locals, url }) => {
@@ -11,7 +11,7 @@ export const load: PageServerLoad = async ({ params, locals, url }) => {
 
 	return {
 		team: { name: team.name, slug: team.slug },
-		summary: await getTeamDeletionSummary(team.id)
+		summary: await getTeamDeletionSummary(team.id, locals.user.id)
 	};
 };
 
@@ -22,10 +22,10 @@ export const actions: Actions = {
 		if (!team) return fail(404, { error: 'This team no longer exists.' });
 
 		try {
-			await deleteTeam(team.id, locals.user.id);
+			const result = await deleteTeam(team.id, locals.user.id);
+			return { message: `${team.name} was deleted.`, warning: emailWarning(result), redirectTo: '/teams' };
 		} catch (err) {
 			return failDeletion(err);
 		}
-		return { message: `${team.name} was deleted.`, redirectTo: '/teams' };
 	}
 };

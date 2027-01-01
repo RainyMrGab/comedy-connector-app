@@ -49,6 +49,9 @@
 		keptOn.length > 0
 			? `Your name stays on these team rosters, without a link: ${keptOn.join(', ')}. To remove it, ask the team to take you off before you delete your account.`
 			: null,
+		...teamsToDelete
+			.filter((team) => team.emails > 0)
+			.map((team) => `${countLabel(team.emails, 'person', 'people')} on ${team.name} will be emailed a copy of everything on its page.`),
 		'You can sign up again later, but nothing will be restored.'
 	]}
 	confirmLabel="DELETE ACCOUNT"

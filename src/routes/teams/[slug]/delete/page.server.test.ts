@@ -44,7 +44,11 @@ describe('team delete page', () => {
 	});
 
 	it('deletes the team and goes to the team list', async () => {
-		expect(await submit(owner)).toEqual({ message: 'the-team was deleted.', redirectTo: '/teams' });
+		expect(await submit(owner)).toEqual({
+			message: 'the-team was deleted.',
+			warning: undefined,
+			redirectTo: '/teams'
+		});
 		expect(await db.select().from(teams)).toHaveLength(0);
 	});
 

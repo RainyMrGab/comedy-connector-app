@@ -6,6 +6,7 @@
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 	let team = $derived(data.team);
 	let summary = $derived(data.summary);
+	let emailed = $derived(countLabel(summary.emails, 'other person', 'other people'));
 </script>
 
 <svelte:head>
@@ -25,7 +26,10 @@
 		countLabel(summary.reactions, 'reaction'),
 		countLabel(summary.messages, 'saved contact message')
 	]}
-	notes={["Members and coaches keep their own accounts and profiles."]}
+	notes={[
+		'Members and coaches keep their own accounts and profiles.',
+		emailed ? `${emailed} on this team will be emailed a copy of everything on its page.` : null
+	]}
 	confirmLabel="DELETE TEAM"
 	cancelHref="/teams/{team.slug}/edit"
 	error={form && 'error' in form ? form.error : undefined}
