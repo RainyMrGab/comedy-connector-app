@@ -29,6 +29,7 @@ pnpm dev               # local dev server — uses PGLite (no external DB needed
 pnpm dev:netlify       # dev server via Netlify CLI — uses production Neon DB + Identity
 pnpm build             # production build
 pnpm check             # TypeScript + Svelte type checking (run after changes)
+pnpm test              # Vitest (run after changes); pnpm test:watch while developing
 pnpm db:setup          # push schema + run all migrations (production Neon DB)
 pnpm db:push           # push schema changes only (no migration files)
 pnpm db:migrate        # apply SQL migration files only
@@ -104,6 +105,8 @@ Netlify Identity authentication does NOT work in local development (the `nf_jwt`
 | `src/lib/server/search.ts`                | Full-text search with cursor pagination                        |
 | `src/lib/server/email.ts`                 | Resend helpers                                                 |
 | `src/lib/server/teams.ts`                 | Stub team creation + claim flow                                |
+| `src/lib/server/permissions.ts`           | Who can edit a team, or the tags on a team or profile          |
+| `src/lib/server/deletions.ts`             | Permanent deletes for teams, profiles and accounts             |
 | `src/lib/config/city.ts`                  | City name, domain, resource links (uses `$env/dynamic/public`) |
 | `netlify/functions/identity-signup.ts`    | Creates DB user on Netlify Identity signup                     |
 | `netlify/functions/freshness-reminder.ts` | Monthly email cron (1st of month, 9am EST)                     |
@@ -121,6 +124,29 @@ Netlify Identity authentication does NOT work in local development (the `nf_jwt`
 - **`import type` from `$server/*`** is safe in `.svelte` components (TypeScript erases types)
 - **Env vars (server)**: use `$env/dynamic/private` (not static) in server modules
 - **Netlify function imports**: use relative `.js` paths, e.g. `../../src/lib/server/db/schema/foo.js`
+
+## Tests
+
+- Vitest, in `*.test.ts` files next to the code. Don't start a test file name with `+`; SvelteKit reserves it for routes.
+- `src/tests/setup.ts` replaces `$server/db` with an in-process Postgres (PGlite) that has the real migrations applied,
+  and mocks the email service. No test needs staging or `.env` values.
+- `src/tests/fixtures.ts` has helpers for users, teams and members.
+
+## Permissions
+
+A page's `load` guard does not protect its form actions or API routes. Check again in every action, using
+`canEditTeam` / `canEditTaggedEntity` from `$server/permissions`.
+
+## Deletes
+
+Deletes are permanent, and go through `src/lib/server/deletions.ts`. They follow one pattern: a `DangerZone` link, a
+`DeleteReview` page listing what will go, then a red button.
+
+- `entity_tags`, `reactions` and `contact_messages` refer to teams and profiles by a bare id with no foreign key, so
+  deletions must remove those rows explicitly. Do the same for any new table that works that way.
+- Inside `db.transaction`, only use `tx`. The pool has one connection, so a query on `db` would deadlock.
+- An account's Supabase Auth login is deleted last, inside the transaction, so that a failure rolls everything back.
+- Deleting an account keeps the person's name on team rosters as plain text.
 
 ## Database Notes
 
